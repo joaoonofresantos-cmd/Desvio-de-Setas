@@ -1,5 +1,5 @@
 // ============================================================================
-// JOGO: DESVIO (Modo Reflexo em Cadeia - Ricochete & QTE Progressivo)
+// JOGO: DESVIO (Modo Arcade - Loja Aleatória & Escudo Duplo)
 // Autor: João Onofre (9º ano B)
 // ============================================================================
 
@@ -26,9 +26,7 @@
 
   const resumoOndaLoja = document.getElementById("resumoOndaLoja");
   const moedasLoja = document.getElementById("moedasLoja");
-  const btnComprarVida = document.getElementById("btnComprarVida");
-  const btnComprarLentidao = document.getElementById("btnComprarLentidao");
-  const btnComprarEscudoLargo = document.getElementById("btnComprarEscudoLargo");
+  const containerItensLoja = document.getElementById("listaItensLoja") || criarContainerLojaDinamica();
   const btnProximaOnda = document.getElementById("btnProximaOnda");
 
   const tituloFim = document.getElementById("tituloFim");
@@ -54,6 +52,13 @@
     esquerda: Math.PI
   };
 
+  const OPPOSTAS = {
+    cima: "baixo",
+    baixo: "cima",
+    esquerda: "direita",
+    direita: "esquerda"
+  };
+
   const estado = {
     rodando: false,
     pausadoNaLoja: false,
@@ -69,12 +74,14 @@
     vezesMorreu: 0,
     bonusLentidao: 0,
     escudoReforcado: false,
+    temEscudoDuplo: false, // Nova mecânica: Escudo oposto ativado!
     direcaoEscudo: "cima",
     ataquesNaOnda: 0,
     totalAtaquesOnda: 6,
     ataqueAtivo: null,
-    projeteisRebatidos: [], // Guarda os projéteis voando de volta estilo pinball!
-    particulas: [],         // Faíscas do impacto!
+    projeteisRebatidos: [],
+    particulas: [],
+    itensLojaDisponiveis: [],
     qteValorBarra: 0,
     qteMinimo: -10,
     qteMaximo: 10,
@@ -85,6 +92,21 @@
     tempoFlashCor: 0,
     tipoFlash: ""
   };
+
+  function criarContainerLojaDinamica() {
+    const painelLoja = document.querySelector("#telaLoja");
+    if (!painelLoja) return null;
+    const div = document.createElement("div");
+    div.id = "listaItensLoja";
+    div.className = "lista-itens-loja";
+    const btnProx = painelLoja.querySelector("#btnProximaOnda");
+    if (btnProx) {
+      painelLoja.insertBefore(div, btnProx);
+    } else {
+      painelLoja.appendChild(div);
+    }
+    return div;
+  }
 
   function notificarPortal(mensagem) {
     try { window.parent.postMessage(mensagem, "*"); } catch (e) {}
@@ -140,8 +162,7 @@
       const angulo = Math.random() * Math.PI * 2;
       const vel = 80 + Math.random() * 180;
       estado.particulas.push({
-        x: x,
-        y: y,
+        x: x, y: y,
         vx: Math.cos(angulo) * vel,
         vy: Math.sin(angulo) * vel,
         vida: 0.35 + Math.random() * 0.25,
@@ -209,9 +230,9 @@
     estado.ataquesNaOnda = 0;
     estado.totalAtaquesOnda = Math.min(10, 5 + Math.ceil(numeroOnda / 2));
 
-    textoMateriaAtual.textContent = "MODO ARCADE • RICOCHETE";
+    textoMateriaAtual.textContent = estado.temEscudoDuplo ? "MODO ARCADE • ESCUDO DUPLO ATIVO" : "MODO ARCADE • RICOCHETE";
     textoPergunta.textContent = "FASE " + numeroOnda + " - REBATA OS ATAQUES!";
-    mostrarFeedback("Branco = REBATER com escudo | Piscou Azul = DESVIAR (tirar escudo)!", "");
+    mostrarFeedback("Branco = REBATER | Piscou Azul = DESVIAR!", "");
     atualizarPainelStatus();
     criarProximoAtaque();
   }
@@ -232,7 +253,6 @@
     estado.ataquesNaOnda += 1;
     const direcaoSorteada = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
     const velocidade = calcularVelocidadeAtual();
-    // 35% de chance de ser uma finta azul (para desviar em vez de rebater)
     const ehFintaAzul = Math.random() < 0.35;
 
     if (velocidade >= 210) ativarEfeitoVisual("frenetico");
@@ -242,7 +262,7 @@
       distancia: 220,
       velocidade: velocidade,
       ehFintaAzul: ehFintaAzul,
-      tempoPiscarAzul: ehFintaAzul ? 0.55 : 0 // Pisca em azul forte ao nascer se for finta!
+      tempoPiscarAzul: ehFintaAzul ? 0.55 : 0
     };
   }
 
@@ -253,7 +273,7 @@
     estado.qteValorBarra = 0;
     estado.qteAlvos = [];
     ativarEfeitoVisual("dano");
-    mostrarFeedback("⚡ COLAPSO! Clique nos botões azuis para salvar o núcleo!", "erro");
+    mostrarFeedback("⚡ COLAPSO! Clique nos botões para salvar o núcleo!", "erro");
     gerarProximoAlvoQTE();
   }
 
@@ -269,7 +289,6 @@
     const posX = centroX + Math.cos(anguloBase) * 46;
     const posY = centroY + Math.sin(anguloBase) * 46;
 
-    // Ângulo de ricochete com leve desvio aleatório estilo pinball
     const anguloRicochete = anguloBase + (Math.random() - 0.5) * 0.9;
     const velRicochete = ataque.velocidade * 1.9;
 
@@ -277,8 +296,7 @@
     if (!prefereMenosAnimacao) estado.tempoTremor = 0.1;
 
     estado.projeteisRebatidos.push({
-      x: posX,
-      y: posY,
+      x: posX, y: posY,
       vx: Math.cos(anguloRicochete) * velRicochete,
       vy: Math.sin(anguloRicochete) * velRicochete,
       rotacao: anguloBase + Math.PI,
@@ -288,9 +306,10 @@
   }
 
   function resolverColisaoAtaque(ataque) {
-    const escudoNaDirecao = estado.direcaoEscudo === ataque.direcao;
+    const direcaoOposta = OPPOSTAS[estado.direcaoEscudo];
+    // Se o escudo duplo estiver ativo, ele defende tanto na principal quanto na oposta!
+    const escudoNaDirecao = estado.direcaoEscudo === ataque.direcao || (estado.temEscudoDuplo && direcaoOposta === ataque.direcao);
 
-    // Caso 1: Ataque normal (branco) e o escudo está na frente -> RICOCHETE!
     if (!ataque.ehFintaAzul && escudoNaDirecao) {
       lancarProjetilRebatido(ataque);
       estado.sequenciaAcertos += 1;
@@ -306,9 +325,7 @@
 
       atualizarPainelStatus();
       criarProximoAtaque();
-    }
-    // Caso 2: Finta azul e o jogador tirou o escudo da frente -> DESVIO PERFEITO!
-    else if (ataque.ehFintaAzul && !escudoNaDirecao) {
+    } else if (ataque.ehFintaAzul && !escudoNaDirecao) {
       estado.sequenciaAcertos += 1;
       estado.pontos += 150;
       if (estado.sequenciaAcertos % 3 === 0) {
@@ -319,9 +336,7 @@
       }
       atualizarPainelStatus();
       criarProximoAtaque();
-    }
-    // Caso 3: Tomou dano (deixou passar seta normal ou tentou bloquear seta azul)
-    else {
+    } else {
       estado.vidas -= 1;
       estado.sequenciaAcertos = 0;
       estado.errosAcumulados += 1;
@@ -329,7 +344,7 @@
       criarFaiscas(canvas.width / 2, canvas.height / 2, "#ef4444", 16);
 
       if (ataque.ehFintaAzul) {
-        mostrarFeedback("Setas que piscam AZUL atravessam o escudo! Desvie delas!", "erro");
+        mostrarFeedback("Setas azuis atravessam o escudo! Desvie delas!", "erro");
       } else {
         mostrarFeedback("Impacto direto no núcleo!", "erro");
       }
@@ -344,9 +359,62 @@
     }
   }
 
+  // --- LOJA ALEATÓRIA DE MELHORIAS ---
+  const MESTRE_ITENS_LOJA = [
+    { id: "vida", nome: "❤️ Reparar Núcleo (+1 Vida)", preco: 3, aplicar: () => { if (estado.vidas < estado.vidasMaximas) estado.vidas++; } },
+    { id: "lentidao", nome: "❄️ Estabilizador (Reduz velocidade)", preco: 4, aplicar: () => { estado.bonusLentidao++; } },
+    { id: "escudo_duplo", nome: "🛡️ Escudo Duplo (Direção Oposta Espelhada)", preco: 6, aplicar: () => { estado.temEscudoDuplo = true; } },
+    { id: "bonus_moedas", nome: "🪙 Sorte Grande (+3 Moedas Bônus)", preco: 2, aplicar: () => { estado.moedas += 5; } },
+    { id: "reparacao_total", nome: "⚡ Carga Plena (+2 Vidas)", preco: 5, aplicar: () => { estado.vidas = Math.min(estado.vidasMaximas, estado.vidas + 2); } }
+  ];
+
+  function sortearItensLoja() {
+    // Embaralha e pega 3 itens aleatórios para a loja da fase
+    const embaralhados = [...MESTRE_ITENS_LOJA].sort(() => 0.5 - Math.random());
+    estado.itensLojaDisponiveis = embaralhados.slice(0, 3);
+    renderizarLojaAleatoria();
+  }
+
+  function renderizarLojaAleatoria() {
+    if (!containerItensLoja) return;
+    containerItensLoja.innerHTML = "";
+    moedasLoja.textContent = "🪙 " + estado.moedas;
+    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! A loja sorteou estas melhorias:";
+
+    estado.itensLojaDisponiveis.forEach((item, index) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "botao-arcade item-loja";
+      btn.disabled = estado.moedas < item.preco || (item.id === "escudo_duplo" && estado.temEscudoDuplo);
+      
+      const spanNome = document.createElement("span");
+      spanNome.className = "nome-item";
+      spanNome.textContent = item.nome;
+
+      const spanPreco = document.createElement("span");
+      spanPreco.className = "preco-item";
+      spanPreco.textContent = "🪙 " + item.preco;
+
+      btn.appendChild(spanNome);
+      btn.appendChild(spanPreco);
+
+      btn.addEventListener("click", function () {
+        if (estado.moedas >= item.preco) {
+          estado.moedas -= item.preco;
+          item.aplicar();
+          // Remove o item comprado da lista atual
+          estado.itensLojaDisponiveis.splice(index, 1);
+          renderizarLojaAleatoria();
+          atualizarPainelStatus();
+        }
+      });
+
+      containerItensLoja.appendChild(btn);
+    });
+  }
+
   function finalizarOnda() {
     estado.ataqueAtivo = null;
-    estado.escudoReforcado = false;
 
     if (estado.ondaAtual >= estado.totalOndas) {
       encerrarJogo(true);
@@ -354,45 +422,10 @@
     }
 
     estado.pausadoNaLoja = true;
-    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! Prepare-se para mais velocidade.";
-    atualizarBotoesLoja();
+    sortearItensLoja();
     telaLoja.classList.remove("oculto");
     enviarAlturaParaPortal();
   }
-
-  function atualizarBotoesLoja() {
-    moedasLoja.textContent = "🪙 " + estado.moedas;
-    btnComprarVida.disabled = estado.moedas < 3 || estado.vidas >= estado.vidasMaximas;
-    btnComprarLentidao.disabled = estado.moedas < 4;
-    btnComprarEscudoLargo.disabled = estado.moedas < 5 || estado.escudoReforcado;
-  }
-
-  btnComprarVida.addEventListener("click", function () {
-    if (estado.moedas >= 3 && estado.vidas < estado.vidasMaximas) {
-      estado.moedas -= 3;
-      estado.vidas += 1;
-      atualizarPainelStatus();
-      atualizarBotoesLoja();
-    }
-  });
-
-  btnComprarLentidao.addEventListener("click", function () {
-    if (estado.moedas >= 4) {
-      estado.moedas -= 4;
-      estado.bonusLentidao += 1;
-      atualizarPainelStatus();
-      atualizarBotoesLoja();
-    }
-  });
-
-  btnComprarEscudoLargo.addEventListener("click", function () {
-    if (estado.moedas >= 5 && !estado.escudoReforcado) {
-      estado.moedas -= 5;
-      estado.escudoReforcado = true;
-      atualizarPainelStatus();
-      atualizarBotoesLoja();
-    }
-  });
 
   btnProximaOnda.addEventListener("click", function () {
     telaLoja.classList.add("oculto");
@@ -408,7 +441,7 @@
     const tempoTotalMs = Math.max(1000, Date.now() - estado.tempoInicioPartida);
 
     tituloFim.textContent = venceu ? "VITÓRIA ARCADE!" : "FIM DE JOGO";
-    mensagemFim.textContent = venceu ? "Você dominou o reflexo em cadeia!" : "A barra de tensão esgotou!";
+    mensagemFim.textContent = venceu ? "Você dominou o reflexo em cadeia com maestria!" : "A barra de tensão esgotou!";
     pontosFinais.textContent = String(estado.pontos);
     ondaFinal.textContent = estado.ondaAtual + " / " + estado.totalOndas;
 
@@ -524,6 +557,7 @@
     ctx.stroke();
     ctx.globalAlpha = 1;
 
+    // Desenha o Escudo Principal
     const anguloEscudo = ANGULO_POR_DIRECAO[estado.direcaoEscudo];
     const aberturaArco = estado.escudoReforcado ? 0.95 : 0.72;
     ctx.strokeStyle = corVerde;
@@ -531,6 +565,17 @@
     ctx.beginPath();
     ctx.arc(centroX, centroY, raioEscudo, anguloEscudo - aberturaArco, anguloEscudo + aberturaArco);
     ctx.stroke();
+
+    // Se o Escudo Duplo estiver ativo, desenha o segundo escudo na direção oposta!
+    if (estado.temEscudoDuplo) {
+      const direcaoOposta = OPPOSTAS[estado.direcaoEscudo];
+      const anguloOposto = ANGULO_POR_DIRECAO[direcaoOposta];
+      ctx.strokeStyle = corFrenetico;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(centroX, centroY, raioEscudo, anguloOposto - aberturaArco, anguloOposto + aberturaArco);
+      ctx.stroke();
+    }
 
     ctx.fillStyle = estado.tempoFlashCor > 0 && estado.tipoFlash === "dano" ? corAlerta : corVerde;
     ctx.beginPath();
@@ -543,7 +588,7 @@
     ctx.closePath();
     ctx.fill();
 
-    // Desenha projéteis que estão ricocheteando de volta!
+    // Desenha projéteis rebatidos (pinball)
     estado.projeteisRebatidos.forEach(function (reb) {
       ctx.save();
       ctx.translate(reb.x, reb.y);
@@ -560,7 +605,7 @@
       ctx.restore();
     });
 
-    // Desenha faíscas de impacto
+    // Desenha faíscas
     estado.particulas.forEach(function (p) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.vida * 2);
@@ -569,7 +614,7 @@
       ctx.restore();
     });
 
-    // Desenha o projétil vindo em direção ao centro
+    // Desenha o projétil ativo
     if (estado.ataqueAtivo) {
       const atk = estado.ataqueAtivo;
       const anguloAtk = ANGULO_POR_DIRECAO[atk.direcao];
@@ -609,7 +654,6 @@
       if (estado.tempoFlashCor === 0) containerJogo.classList.remove("estado-dano", "estado-frenetico");
     }
 
-    // Atualiza física dos projéteis rebatidos
     for (let i = estado.projeteisRebatidos.length - 1; i >= 0; i--) {
       const reb = estado.projeteisRebatidos[i];
       reb.x += reb.vx * deltaSegundos;
@@ -621,7 +665,6 @@
       }
     }
 
-    // Atualiza partículas de faísca
     for (let i = estado.particulas.length - 1; i >= 0; i--) {
       const p = estado.particulas[i];
       p.x += p.vx * deltaSegundos;
@@ -670,6 +713,7 @@
     estado.vezesMorreu = 0;
     estado.bonusLentidao = 0;
     estado.escudoReforcado = false;
+    estado.temEscudoDuplo = false;
     estado.projeteisRebatidos = [];
     estado.particulas = [];
     estado.tempoInicioPartida = Date.now();
@@ -695,7 +739,7 @@
     telaInicio.classList.remove("oculto");
     textoMateriaAtual.textContent = "DESVIO";
     textoPergunta.textContent = "PRONTO PARA JOGAR";
-    mostrarFeedback("Branco = REBATER com escudo | Piscou Azul = DESVIAR (tirar escudo)!", "");
+    mostrarFeedback("Branco = REBATER com escudo | Piscou Azul = DESVIAR!", "");
     enviarAlturaParaPortal();
   });
 
