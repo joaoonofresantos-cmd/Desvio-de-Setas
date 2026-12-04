@@ -1,5 +1,5 @@
 // ============================================================================
-// JOGO: DESVIO (Versão Arcade Pura - Ação e Reflexo)
+// JOGO: DESVIO (Modo Reflexo em Cadeia & QTE Progressivo)
 // Autor: João Onofre (9º ano B)
 // ============================================================================
 
@@ -46,17 +46,6 @@
     "Fase 1", "Fase 2", "Fase 3", "Fase 4", "Fase 5", "Fase 6", "Fase 7", "Fase 8"
   ];
 
-  const BANCO_DESAFIOS = {
-    "Modo Arcade": [
-      { pergunta: "DESVIO FRENÉTICO", correta: "OK", erradas: ["X", "!", "?"], explicacao: "Velocidade máxima!" },
-      { pergunta: "REFLEXOS RÁPIDOS", correta: "GO", erradas: ["STOP", "FALHA", "ERRO"], explicacao: "Mantenha o ritmo!" },
-      { pergunta: "ZONA DE PERIGO", correta: "TOP", erradas: ["DOWN", "BAD", "FST"], explicacao: "Não vacile!" },
-      { pergunta: "VELOCIDADE PURA", correta: "MAX", erradas: ["MIN", "LOW", "SLOW"], explicacao: "Foco total!" },
-      { pergunta: "NÍVEL MESTRE", correta: "PRO", erradas: ["NOOB", "TRAV", "BUG"], explicacao: "Quase lá!" },
-      { pergunta: "DESAFIO FINAL", correta: "WIN", erradas: ["LOST", "GAME", "OVER"], explicacao: "Sobreviva ao caos!" }
-    ]
-  };
-
   const DIRECOES = ["cima", "direita", "baixo", "esquerda"];
   const ANGULO_POR_DIRECAO = {
     cima: -Math.PI / 2,
@@ -69,7 +58,6 @@
     rodando: false,
     pausadoNaLoja: false,
     modoQTE: false,
-    materia: "Modo Arcade",
     ondaAtual: 1,
     totalOndas: 8,
     vidas: 3,
@@ -78,13 +66,13 @@
     pontos: 0,
     sequenciaAcertos: 0,
     errosAcumulados: 0,
+    vezesMorreu: 0, // Conta quantas vezes caiu no QTE para acelerar a penalidade
     bonusLentidao: 0,
     escudoReforcado: false,
     direcaoEscudo: "cima",
     ataquesNaOnda: 0,
-    totalAtaquesOnda: 5,
+    totalAtaquesOnda: 6,
     ataqueAtivo: null,
-    desafioAtual: null,
     qteValorBarra: 0,
     qteMinimo: -10,
     qteMaximo: 10,
@@ -168,13 +156,13 @@
           estado.qteAlvos = [];
           mostrarFeedback("BARRAS ESTABILIZADAS! +1 Vida recuperada!", "acerto");
           atualizarPainelStatus();
-          criarProximoAtaque(true);
+          criarProximoAtaque();
         } else {
           mostrarFeedback("ACERTOU! Barra: " + estado.qteValorBarra + " / " + estado.qteMaximo, "acerto");
           gerarProximoAlvoQTE();
         }
       } else {
-        estado.qteValorBarra -= 2;
+        estado.qteValorBarra -= 3;
         ativarEfeitoVisual("dano");
         if (estado.qteValorBarra <= estado.qteMinimo) {
           encerrarJogo(false);
@@ -183,7 +171,6 @@
     }
   }
 
-  // Suporte a teclado e cliques do mouse nos botões da tela
   window.addEventListener("keydown", function (evento) {
     const tecla = evento.key.toLowerCase();
     if (tecla === "arrowup" || tecla === "w") { evento.preventDefault(); mudarDirecaoEscudo("cima"); }
@@ -201,27 +188,23 @@
   function prepararOnda(numeroOnda) {
     estado.ondaAtual = numeroOnda;
     estado.ataquesNaOnda = 0;
-    estado.totalAtaquesOnda = Math.min(7, 4 + Math.ceil(numeroOnda / 2));
+    estado.totalAtaquesOnda = Math.min(8, 4 + Math.ceil(numeroOnda / 2));
 
-    const listaMateria = BANCO_DESAFIOS["Modo Arcade"];
-    estado.desafioAtual = listaMateria[(numeroOnda - 1) % listaMateria.length];
-
-    textoMateriaAtual.textContent = "DESVIO • FASE " + numeroOnda;
-    textoPergunta.textContent = estado.desafioAtual.pergunta;
-    mostrarFeedback("Bloqueie o ataque certo com o escudo e desvie dos errados!", "");
+    textoMateriaAtual.textContent = "MODO ARCADE • REFLEXO TOTAL";
+    textoPergunta.textContent = "FASE " + numeroOnda + " - DEFENDA O NÚCLEO!";
+    mostrarFeedback("Rebata os projéteis rápidos na direção certa!", "");
     atualizarPainelStatus();
-    criarProximoAtaque(true);
+    criarProximoAtaque();
   }
 
   function calcularVelocidadeAtual() {
-    // Velocidade alta e frenética restaurada!
-    const base = 130 + (estado.ondaAtual - 1) * 18;
-    const penalidadeErros = estado.errosAcumulados * 12;
-    const reducaoLoja = estado.bonusLentidao * 20;
-    return Math.max(100, base + penalidadeErros - reducaoLoja);
+    const base = 140 + (estado.ondaAtual - 1) * 20;
+    const penalidadeErros = estado.errosAcumulados * 14;
+    const reducaoLoja = estado.bonusLentidao * 22;
+    return Math.max(110, base + penalidadeErros - reducaoLoja);
   }
 
-  function criarProximoAtaque(garantirCertoNoFinal) {
+  function criarProximoAtaque() {
     if (estado.ataquesNaOnda >= estado.totalAtaquesOnda) {
       finalizarOnda();
       return;
@@ -229,76 +212,54 @@
 
     estado.ataquesNaOnda += 1;
     const direcaoSorteada = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
-    const ehUltimo = estado.ataquesNaOnda === estado.totalAtaquesOnda;
-    const ehCerto = (ehUltimo && garantirCertoNoFinal) || Math.random() < 0.45;
-
-    let textoAtaque = estado.desafioAtual.correta;
-    if (!ehCerto) {
-      const listaErradas = estado.desafioAtual.erradas;
-      textoAtaque = listaErradas[Math.floor(Math.random() * listaErradas.length)];
-    }
-
     const velocidade = calcularVelocidadeAtual();
-    if (velocidade >= 180) ativarEfeitoVisual("frenetico");
+
+    if (velocidade >= 190) ativarEfeitoVisual("frenetico");
 
     estado.ataqueAtivo = {
       direcao: direcaoSorteada,
-      texto: textoAtaque,
-      ehCerto: ehCerto,
       distancia: 220,
       velocidade: velocidade,
-      tempoPiscarAzul: 0.6, // Pisca em azul ao nascer
-      garantirCertoRestante: ehCerto ? false : garantirCertoNoFinal
+      tempoPiscarAzul: 0.5 // Pisca em azul ao nascer
     };
   }
 
   function dispararQTE() {
     estado.modoQTE = true;
     estado.ataqueAtivo = null;
+    estado.vezesMorreu += 1; // Aumenta a penalidade a cada morte
     estado.qteValorBarra = 0;
     estado.qteAlvos = [];
     ativarEfeitoVisual("dano");
-    mostrarFeedback("⚡ SISTEMA DE TENSÃO! Clique rápido nos botões para estabilizar a barra!", "erro");
+    mostrarFeedback("⚡ COLAPSO DO NÚCLEO! A barra cai mais rápido!", "erro");
     gerarProximoAlvoQTE();
   }
 
   function gerarProximoAlvoQTE() {
     const dirAleatoria = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
-    estado.qteAlvos = [{ direcao: dirAleatoria, tempoRestante: 1.8 }];
+    estado.qteAlvos = [{ direcao: dirAleatoria, tempoRestante: 1.5 }];
   }
 
   function resolverColisaoAtaque(ataque) {
     const escudoNaDirecao = estado.direcaoEscudo === ataque.direcao;
 
-    if (ataque.ehCerto && escudoNaDirecao) {
+    if (escudoNaDirecao) {
+      // Defendeu com sucesso!
       estado.sequenciaAcertos += 1;
       const bonusSequencia = estado.sequenciaAcertos >= 3 ? 50 : 0;
-      estado.pontos += 100 + bonusSequencia;
+      estado.pontos += 120 + bonusSequencia;
 
-      let textoMoeda = "";
       if (estado.sequenciaAcertos % 3 === 0) {
         estado.moedas += 2;
-        textoMoeda = " (+2 moedas!)";
+        mostrarFeedback("REBATE PERFEITO! (+2 moedas!)", "acerto");
       } else {
-        estado.moedas += 1;
-        textoMoeda = " (+1 moeda)";
+        mostrarFeedback("Rebatido com sucesso!", "acerto");
       }
 
-      mostrarFeedback("Boa! Bloqueio perfeito!" + textoMoeda, "acerto");
       atualizarPainelStatus();
-      criarProximoAtaque(false);
-    } else if (!ataque.ehCerto && !escudoNaDirecao) {
-      estado.sequenciaAcertos += 1;
-      estado.pontos += 60;
-      if (estado.sequenciaAcertos % 3 === 0) {
-        estado.moedas += 2;
-        mostrarFeedback("Belo desvio! (+2 moedas!)", "acerto");
-      } else {
-        mostrarFeedback("Desviou com sucesso!", "acerto");
-      }
-      atualizarPainelStatus();
-      criarProximoAtaque(ataque.garantirCertoRestante);
+      criarProximoAtaque();
     } else {
+      // Errou a direção e tomou dano
       estado.vidas -= 1;
       estado.sequenciaAcertos = 0;
       estado.errosAcumulados += 1;
@@ -309,7 +270,7 @@
       if (estado.vidas <= 0) {
         dispararQTE();
       } else {
-        criarProximoAtaque(ataque.garantirCertoRestante);
+        criarProximoAtaque();
       }
     }
   }
@@ -324,7 +285,7 @@
     }
 
     estado.pausadoNaLoja = true;
-    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! Prepare-se para a próxima onda.";
+    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! Visite a loja.";
     atualizarBotoesLoja();
     telaLoja.classList.remove("oculto");
     enviarAlturaParaPortal();
@@ -377,8 +338,8 @@
     estado.modoQTE = false;
     const tempoTotalMs = Math.max(1000, Date.now() - estado.tempoInicioPartida);
 
-    tituloFim.textContent = venceu ? "VITÓRIA TOTAL!" : "FIM DE JOGO";
-    mensagemFim.textContent = venceu ? "Você completou todas as ondas com maestria!" : "A barra de tensão esgotou!";
+    tituloFim.textContent = venceu ? "VITÓRIA ARCADE!" : "FIM DE JOGO";
+    mensagemFim.textContent = venceu ? "Você zerou o modo reflexo com perfeição!" : "A barra de tensão esgotou!";
     pontosFinais.textContent = String(estado.pontos);
     ondaFinal.textContent = estado.ondaAtual + " / " + estado.totalOndas;
 
@@ -388,7 +349,7 @@
     notificarPortal({
       type: "vrgame:finish",
       score: estado.pontos,
-      maxScore: 1400,
+      maxScore: 1600,
       timeMs: tempoTotalMs,
       detail: { jogo: "desvio", onda: estado.ondaAtual }
     });
@@ -429,7 +390,7 @@
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Tela de QTE com Barra de Tensão
+    // Tela de QTE com Barra de Tensão Progressiva
     if (estado.modoQTE) {
       const larguraBarra = 300;
       const alturaBarra = 24;
@@ -449,7 +410,7 @@
       ctx.fillStyle = corLinha;
       ctx.font = "bold 14px 'Courier New', monospace";
       ctx.textAlign = "center";
-      ctx.fillText("BARRA DE TENSÃO: " + Math.round(estado.qteValorBarra), centroX, yBarra - 14);
+      ctx.fillText("BARRA DE TENSÃO (PENALIDADE x" + estado.vezesMorreu + "): " + Math.round(estado.qteValorBarra), centroX, yBarra - 14);
 
       if (estado.qteAlvos.length > 0) {
         const qte = estado.qteAlvos[0];
@@ -519,7 +480,6 @@
       const posX = centroX + Math.cos(anguloAtk) * atk.distancia;
       const posY = centroY + Math.sin(anguloAtk) * atk.distancia;
 
-      // Cor do projétil: pisca em azul ao nascer se o tempoPiscarAzul > 0
       let corProj = corLinha;
       if (atk.tempoPiscarAzul > 0) {
         corProj = corFrenetico;
@@ -532,27 +492,11 @@
       ctx.fillStyle = corFundo;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(16, 0); ctx.lineTo(-10, -10); ctx.lineTo(-5, 0); ctx.lineTo(-10, 10);
+      ctx.moveTo(18, 0); ctx.lineTo(-10, -10); ctx.lineTo(-4, 0); ctx.lineTo(-10, 10);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
-
-      ctx.font = "bold 17px 'Courier New', monospace";
-      const larguraTexto = ctx.measureText(atk.texto).width + 18;
-      const alturaCaixa = 28;
-      const offsetEtiquetaY = atk.direcao === "baixo" ? 32 : -32;
-
-      ctx.fillStyle = corFundo;
-      ctx.strokeStyle = corProj;
-      ctx.lineWidth = 2;
-      ctx.fillRect(posX - larguraTexto / 2, posY + offsetEtiquetaY - alturaCaixa / 2, larguraTexto, alturaCaixa);
-      ctx.strokeRect(posX - larguraTexto / 2, posY + offsetEtiquetaY - alturaCaixa / 2, larguraTexto, alturaCaixa);
-
-      ctx.fillStyle = corProj;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(atk.texto, posX, posY + offsetEtiquetaY);
     }
 
     ctx.restore();
@@ -571,12 +515,13 @@
 
     if (estado.rodando && !estado.pausadoNaLoja) {
       if (estado.modoQTE) {
-        estado.qteValorBarra -= deltaSegundos * 2.5;
+        // Quanto mais vezes morreu, mais rápido a barra desce (penalidade progressiva)
+        const fatorPenalidade = 2.2 + (estado.vezesMorreu * 0.8);
+        estado.qteValorBarra -= deltaSegundos * fatorPenalidade;
         if (estado.qteValorBarra <= estado.qteMinimo) {
           encerrarJogo(false);
         }
       } else if (estado.ataqueAtivo) {
-        // Reduz o tempo do piscar em azul ao nascer
         if (estado.ataqueAtivo.tempoPiscarAzul > 0) {
           estado.ataqueAtivo.tempoPiscarAzul -= deltaSegundos;
         }
@@ -604,6 +549,7 @@
     estado.pontos = 0;
     estado.sequenciaAcertos = 0;
     estado.errosAcumulados = 0;
+    estado.vezesMorreu = 0;
     estado.bonusLentidao = 0;
     estado.escudoReforcado = false;
     estado.tempoInicioPartida = Date.now();
@@ -629,7 +575,7 @@
     telaInicio.classList.remove("oculto");
     textoMateriaAtual.textContent = "DESVIO";
     textoPergunta.textContent = "PRONTO PARA JOGAR";
-    mostrarFeedback("Clique nos botões ou use as setas para girar o escudo!", "");
+    mostrarFeedback("Clique nos botões ou use as setas para girar o escudo e rebater!", "");
     enviarAlturaParaPortal();
   });
 
