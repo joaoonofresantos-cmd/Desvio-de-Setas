@@ -1,5 +1,5 @@
 // ============================================================================
-// JOGO: DESVIO (Modo Arcade - Loja Aleatória & Escudo Duplo)
+// JOGO: DESVIO (Modo Arcade - Loja Aleatória Avançada & Novas Mecânicas)
 // Autor: João Onofre (9º ano B)
 // ============================================================================
 
@@ -74,7 +74,12 @@
     vezesMorreu: 0,
     bonusLentidao: 0,
     escudoReforcado: false,
-    temEscudoDuplo: false, // Nova mecânica: Escudo oposto ativado!
+    temEscudoDuplo: false,
+    temSateliteOrbita: false,    // Mecânica 4: Escudo Órbita
+    anguloSatelite: 0,
+    temCampoTemporal: false,     // Mecânica 1: Câmera Lenta
+    tempoCameraLenta: 0,
+    modoInvertidoAtivo: false,   // Mecânica 6: Controles invertidos na fase
     direcaoEscudo: "cima",
     ataquesNaOnda: 0,
     totalAtaquesOnda: 6,
@@ -173,7 +178,17 @@
 
   function mudarDirecaoEscudo(novaDirecao) {
     if (!DIRECOES.includes(novaDirecao)) return;
-    estado.direcaoEscudo = novaDirecao;
+
+    // Se a inversão de polaridade estiver ativa, os comandos invertem!
+    let direcaoEfetiva = novaDirecao;
+    if (estado.modoInvertidoAtivo) {
+      if (novaDirecao === "cima") direcaoEfetiva = "baixo";
+      else if (novaDirecao === "baixo") direcaoEfetiva = "cima";
+      else if (novaDirecao === "esquerda") direcaoEfetiva = "direita";
+      else if (novaDirecao === "direita") direcaoEfetiva = "esquerda";
+    }
+
+    estado.direcaoEscudo = direcaoEfetiva;
     botoesDirecao.forEach(function (botao) {
       if (botao.dataset.direcao === novaDirecao) {
         botao.classList.add("ativo");
@@ -184,7 +199,7 @@
 
     if (estado.modoQTE && estado.qteAlvos.length > 0) {
       const alvoAtual = estado.qteAlvos[0];
-      if (alvoAtual.direcao === novaDirecao) {
+      if (alvoAtual.direcao === direcaoEfetiva) {
         estado.qteAlvos.shift();
         estado.qteValorBarra += 3.5;
         ativarEfeitoVisual("frenetico");
@@ -230,9 +245,13 @@
     estado.ataquesNaOnda = 0;
     estado.totalAtaquesOnda = Math.min(10, 5 + Math.ceil(numeroOnda / 2));
 
-    textoMateriaAtual.textContent = estado.temEscudoDuplo ? "MODO ARCADE • ESCUDO DUPLO ATIVO" : "MODO ARCADE • RICOCHETE";
-    textoPergunta.textContent = "FASE " + numeroOnda + " - REBATA OS ATAQUES!";
-    mostrarFeedback("Branco = REBATER | Piscou Azul = DESVIAR!", "");
+    let textoModo = "MODO ARCADE • RICOCHETE";
+    if (estado.modoInvertidoAtivo) textoModo = "⚠️ MODO INVERTIDO (COMANDOS TROCADOS)";
+    else if (estado.temEscudoDuplo) textoModo = "🛡️ ESCUDO DUPLO ATIVO";
+
+    textoMateriaAtual.textContent = textoModo;
+    textoPergunta.textContent = "FASE " + numeroOnda + " - DEFENDA O NÚCLEO!";
+    mostrarFeedback("Branco = REBATER | Azul = DESVIAR!", "");
     atualizarPainelStatus();
     criarProximoAtaque();
   }
@@ -241,7 +260,13 @@
     const base = 165 + (estado.ondaAtual - 1) * 24;
     const penalidadeErros = estado.errosAcumulados * 12;
     const reducaoLoja = estado.bonusLentidao * 24;
-    return Math.max(130, base + penalidadeErros - reducaoLoja);
+    let velocidade = Math.max(130, base + penalidadeErros - reducaoLoja);
+    
+    // Se a câmera lenta estiver ativa, reduz a velocidade pela metade!
+    if (estado.tempoCameraLenta > 0) {
+      velocidade *= 0.5;
+    }
+    return velocidade;
   }
 
   function criarProximoAtaque() {
@@ -254,8 +279,6 @@
     const direcaoSorteada = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
     const velocidade = calcularVelocidadeAtual();
     const ehFintaAzul = Math.random() < 0.35;
-
-    if (velocidade >= 210) ativarEfeitoVisual("frenetico");
 
     estado.ataqueAtivo = {
       direcao: direcaoSorteada,
@@ -307,10 +330,19 @@
 
   function resolverColisaoAtaque(ataque) {
     const direcaoOposta = OPPOSTAS[estado.direcaoEscudo];
-    // Se o escudo duplo estiver ativo, ele defende tanto na principal quanto na oposta!
     const escudoNaDirecao = estado.direcaoEscudo === ataque.direcao || (estado.temEscudoDuplo && direcaoOposta === ataque.direcao);
+    
+    // O satélite em órbita rebate qualquer projétil que venha na direção dele também!
+    let sateliteBateu = false;
+    if (estado.temSateliteOrbita) {
+      const anguloSateliteNormalizado = (estado.anguloSatelite % (Math.PI * 2));
+      const anguloAtaque = ANGULO_POR_DIRECAO[ataque.direcao];
+      if (Math.abs(anguloSateliteNormalizado - anguloAtaque) < 0.8) {
+        sateliteBateu = true;
+      }
+    }
 
-    if (!ataque.ehFintaAzul && escudoNaDirecao) {
+    if (!ataque.ehFintaAzul && (escudoNaDirecao || sateliteBateu)) {
       lancarProjetilRebatido(ataque);
       estado.sequenciaAcertos += 1;
       const bonusSequencia = estado.sequenciaAcertos >= 3 ? 50 : 0;
@@ -318,14 +350,14 @@
 
       if (estado.sequenciaAcertos % 3 === 0) {
         estado.moedas += 2;
-        mostrarFeedback("RICOCHETE EM CADEIA! (+2 moedas!)", "acerto");
+        mostrarFeedback("RICOCHETE PERFEITO! (+2 moedas!)", "acerto");
       } else {
         mostrarFeedback("Rebatido!", "acerto");
       }
 
       atualizarPainelStatus();
       criarProximoAtaque();
-    } else if (ataque.ehFintaAzul && !escudoNaDirecao) {
+    } else if (ataque.ehFintaAzul && !escudoNaDirecao && !sateliteBateu) {
       estado.sequenciaAcertos += 1;
       estado.pontos += 150;
       if (estado.sequenciaAcertos % 3 === 0) {
@@ -359,17 +391,18 @@
     }
   }
 
-  // --- LOJA ALEATÓRIA DE MELHORIAS ---
+  // --- BANCO DE MELHORIAS DA LOJA (Sorteia 3 por intervalo) ---
   const MESTRE_ITENS_LOJA = [
     { id: "vida", nome: "❤️ Reparar Núcleo (+1 Vida)", preco: 3, aplicar: () => { if (estado.vidas < estado.vidasMaximas) estado.vidas++; } },
     { id: "lentidao", nome: "❄️ Estabilizador (Reduz velocidade)", preco: 4, aplicar: () => { estado.bonusLentidao++; } },
-    { id: "escudo_duplo", nome: "🛡️ Escudo Duplo (Direção Oposta Espelhada)", preco: 6, aplicar: () => { estado.temEscudoDuplo = true; } },
-    { id: "bonus_moedas", nome: "🪙 Sorte Grande (+3 Moedas Bônus)", preco: 2, aplicar: () => { estado.moedas += 5; } },
-    { id: "reparacao_total", nome: "⚡ Carga Plena (+2 Vidas)", preco: 5, aplicar: () => { estado.vidas = Math.min(estado.vidasMaximas, estado.vidas + 2); } }
+    { id: "escudo_duplo", nome: "🛡️ Escudo Duplo (Espelhado Oposto)", preco: 5, aplicar: () => { estado.temEscudoDuplo = true; } },
+    { id: "campo_temporal", nome: "⏱️ Campo Temporal (Câmera Lenta por 15s)", preco: 5, aplicar: () => { estado.temCampoTemporal = true; estado.tempoCameraLenta = 15; } },
+    { id: "satelite_orbita", nome: "🌀 Escudo Órbita (Satélite Automático)", preco: 6, aplicar: () => { estado.temSateliteOrbita = true; } },
+    { id: "modo_invertido", nome: "🔄 Inversão de Polaridade (Hardcore +8 Moedas)", preco: 1, aplicar: () => { estado.modoInvertidoAtivo = true; estado.moedas += 8; } },
+    { id: "bonus_moedas", nome: "🪙 Sorte Grande (+4 Moedas)", preco: 2, aplicar: () => { estado.moedas += 4; } }
   ];
 
   function sortearItensLoja() {
-    // Embaralha e pega 3 itens aleatórios para a loja da fase
     const embaralhados = [...MESTRE_ITENS_LOJA].sort(() => 0.5 - Math.random());
     estado.itensLojaDisponiveis = embaralhados.slice(0, 3);
     renderizarLojaAleatoria();
@@ -379,13 +412,16 @@
     if (!containerItensLoja) return;
     containerItensLoja.innerHTML = "";
     moedasLoja.textContent = "🪙 " + estado.moedas;
-    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! A loja sorteou estas melhorias:";
+    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! A loja sorteou estas 3 melhorias:";
 
     estado.itensLojaDisponiveis.forEach((item, index) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "botao-arcade item-loja";
-      btn.disabled = estado.moedas < item.preco || (item.id === "escudo_duplo" && estado.temEscudoDuplo);
+      btn.disabled = estado.moedas < item.preco || 
+                     (item.id === "escudo_duplo" && estado.temEscudoDuplo) ||
+                     (item.id === "satelite_orbita" && estado.temSateliteOrbita) ||
+                     (item.id === "campo_temporal" && estado.temCampoTemporal);
       
       const spanNome = document.createElement("span");
       spanNome.className = "nome-item";
@@ -402,7 +438,6 @@
         if (estado.moedas >= item.preco) {
           estado.moedas -= item.preco;
           item.aplicar();
-          // Remove o item comprado da lista atual
           estado.itensLojaDisponiveis.splice(index, 1);
           renderizarLojaAleatoria();
           atualizarPainelStatus();
@@ -451,7 +486,7 @@
     notificarPortal({
       type: "vrgame:finish",
       score: estado.pontos,
-      maxScore: 1800,
+      maxScore: 2000,
       timeMs: tempoTotalMs,
       detail: { jogo: "desvio", onda: estado.ondaAtual }
     });
@@ -566,7 +601,7 @@
     ctx.arc(centroX, centroY, raioEscudo, anguloEscudo - aberturaArco, anguloEscudo + aberturaArco);
     ctx.stroke();
 
-    // Se o Escudo Duplo estiver ativo, desenha o segundo escudo na direção oposta!
+    // Se o Escudo Duplo estiver ativo
     if (estado.temEscudoDuplo) {
       const direcaoOposta = OPPOSTAS[estado.direcaoEscudo];
       const anguloOposto = ANGULO_POR_DIRECAO[direcaoOposta];
@@ -575,6 +610,16 @@
       ctx.beginPath();
       ctx.arc(centroX, centroY, raioEscudo, anguloOposto - aberturaArco, anguloOposto + aberturaArco);
       ctx.stroke();
+    }
+
+    // Se o Satélite em Órbita estiver ativo
+    if (estado.temSateliteOrbita) {
+      const satX = centroX + Math.cos(estado.anguloSatelite) * (raioEscudo + 12);
+      const satY = centroY + Math.sin(estado.anguloSatelite) * (raioEscudo + 12);
+      ctx.fillStyle = corFrenetico;
+      ctx.beginPath();
+      ctx.arc(satX, satY, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.fillStyle = estado.tempoFlashCor > 0 && estado.tipoFlash === "dano" ? corAlerta : corVerde;
@@ -588,7 +633,7 @@
     ctx.closePath();
     ctx.fill();
 
-    // Desenha projéteis rebatidos (pinball)
+    // Projéteis rebatidos
     estado.projeteisRebatidos.forEach(function (reb) {
       ctx.save();
       ctx.translate(reb.x, reb.y);
@@ -605,7 +650,7 @@
       ctx.restore();
     });
 
-    // Desenha faíscas
+    // Faíscas
     estado.particulas.forEach(function (p) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.vida * 2);
@@ -614,7 +659,7 @@
       ctx.restore();
     });
 
-    // Desenha o projétil ativo
+    // Projétil ativo
     if (estado.ataqueAtivo) {
       const atk = estado.ataqueAtivo;
       const anguloAtk = ANGULO_POR_DIRECAO[atk.direcao];
@@ -652,6 +697,16 @@
     if (estado.tempoFlashCor > 0) {
       estado.tempoFlashCor = Math.max(0, estado.tempoFlashCor - deltaSegundos);
       if (estado.tempoFlashCor === 0) containerJogo.classList.remove("estado-dano", "estado-frenetico");
+    }
+
+    // Atualiza temporizador da Câmera Lenta
+    if (estado.tempoCameraLenta > 0) {
+      estado.tempoCameraLenta -= deltaSegundos;
+    }
+
+    // Atualiza órbita do satélite
+    if (estado.temSateliteOrbita) {
+      estado.anguloSatelite += deltaSegundos * 3.5;
     }
 
     for (let i = estado.projeteisRebatidos.length - 1; i >= 0; i--) {
@@ -714,6 +769,10 @@
     estado.bonusLentidao = 0;
     estado.escudoReforcado = false;
     estado.temEscudoDuplo = false;
+    estado.temSateliteOrbita = false;
+    estado.temCampoTemporal = false;
+    estado.tempoCameraLenta = 0;
+    estado.modoInvertidoAtivo = false;
     estado.projeteisRebatidos = [];
     estado.particulas = [];
     estado.tempoInicioPartida = Date.now();
@@ -739,7 +798,7 @@
     telaInicio.classList.remove("oculto");
     textoMateriaAtual.textContent = "DESVIO";
     textoPergunta.textContent = "PRONTO PARA JOGAR";
-    mostrarFeedback("Branco = REBATER com escudo | Piscou Azul = DESVIAR!", "");
+    mostrarFeedback("Branco = REBATER com escudo | Azul = DESVIAR!", "");
     enviarAlturaParaPortal();
   });
 
