@@ -1,5 +1,5 @@
 // ============================================================================
-// JOGO: DESVIO (Com QTE de Ritmo Estilo Arcade)
+// JOGO: DESVIO (Com QTE de Barra de Tensão Estilo Arcade)
 // Autor: João Onofre (9º ano B)
 // ============================================================================
 
@@ -117,9 +117,11 @@
     totalAtaquesOnda: 4,
     ataqueAtivo: null,
     desafioAtual: null,
+    // Variáveis do QTE de Barra de Tensão
+    qteValorBarra: 0,       // Começa no 0
+    qteMinimo: -10,         // Limite negativo onde morre
+    qteMaximo: 10,          // Limite positivo onde revive
     qteAlvos: [],
-    qteAcertosNecessarios: 3,
-    qteAcertosAtuais: 0,
     tempoInicioPartida: 0,
     ultimoFrame: 0,
     tempoTremor: 0,
@@ -186,26 +188,32 @@
       }
     });
 
-    // Se estiver no modo QTE de ritmo, clicar na direção certa conta ponto!
+    // Se estiver no modo QTE, clicar na direção certa sobe a barra!
     if (estado.modoQTE && estado.qteAlvos.length > 0) {
       const alvoAtual = estado.qteAlvos[0];
       if (alvoAtual.direcao === novaDirecao) {
-        // Acertou o alvo de ritmo!
         estado.qteAlvos.shift();
-        estado.qteAcertosAtuais += 1;
+        estado.qteValorBarra += 3; // Sobe a barra ao acertar
         ativarEfeitoVisual("frenetico");
 
-        if (estado.qteAcertosAtuais >= estado.qteAcertosNecessarios) {
-          // Passou no QTE! Ganha 1 vida e volta pro jogo
+        if (estado.qteValorBarra >= estado.qteMaximo) {
+          // Completou a barra! Revive com 1 vida e mantém os pontos
           estado.modoQTE = false;
           estado.vidas = 1;
           estado.qteAlvos = [];
-          mostrarFeedback("REANIMADO! Você ganhou +1 vida e voltou para a batalha!", "acerto");
+          mostrarFeedback("BARRAS ESTABILIZADAS! +1 Vida recuperada, volte ao combate!", "acerto");
           atualizarPainelStatus();
           criarProximoAtaque(true);
         } else {
-          mostrarFeedback("QTE ACERTADO! (" + estado.qteAcertosAtuais + "/" + estado.qteAcertosNecessarios + ")", "acerto");
+          mostrarFeedback("ACERTOU! Barra: " + estado.qteValorBarra + " / " + estado.qteMaximo, "acerto");
           gerarProximoAlvoQTE();
+        }
+      } else {
+        // Errou a direção no QTE: a barra desce mais rápido
+        estado.qteValorBarra -= 2;
+        ativarEfeitoVisual("dano");
+        if (estado.qteValorBarra <= estado.qteMinimo) {
+          encerrarJogo(false);
         }
       }
     }
@@ -282,16 +290,16 @@
   function dispararQTE() {
     estado.modoQTE = true;
     estado.ataqueAtivo = null;
-    estado.qteAcertosAtuais = 0;
+    estado.qteValorBarra = 0; // Começa no 0
     estado.qteAlvos = [];
     ativarEfeitoVisual("dano");
-    mostrarFeedback("⚡ SEGUNDA CHANCE! Clique rápido nas direções que aparecem para reviver!", "erro");
+    mostrarFeedback("⚡ SISTEMA EM COLAPSO! Acerte os botões para subir a barra e reviver!", "erro");
     gerarProximoAlvoQTE();
   }
 
   function gerarProximoAlvoQTE() {
     const dirAleatoria = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
-    estado.qteAlvos = [{ direcao: dirAleatoria, tempoRestante: 2.2 }];
+    estado.qteAlvos = [{ direcao: dirAleatoria, tempoRestante: 2.0 }];
   }
 
   function resolverColisaoAtaque(ataque) {
@@ -334,7 +342,6 @@
       atualizarPainelStatus();
 
       if (estado.vidas <= 0) {
-        // Dispara o QTE de ritmo em vez de morrer direto!
         dispararQTE();
       } else {
         criarProximoAtaque(ataque.garantirCertoRestante);
@@ -407,7 +414,7 @@
     const tempoTotalMs = Math.max(1000, Date.now() - estado.tempoInicioPartida);
 
     tituloFim.textContent = venceu ? "VITÓRIA TOTAL!" : "FIM DE JOGO";
-    mensagemFim.textContent = venceu ? "Você completou todas as ondas!" : "As vidas acabaram e o QTE falhou!";
+    mensagemFim.textContent = venceu ? "Você completou todas as ondas!" : "A barra de tensão chegou ao limite negativo!";
     pontosFinais.textContent = String(estado.pontos);
     ondaFinal.textContent = estado.ondaAtual + " / " + estado.totalOndas;
 
@@ -458,6 +465,67 @@
     ctx.stroke();
     ctx.globalAlpha = 1;
 
+    // Se estiver no modo QTE, o fundo fica limpo e focado na barra de tensão
+    if (estado.modoQTE) {
+      // Desenha a barra de tensão na tela
+      const larguraBarra = 300;
+      const alturaBarra = 24;
+      const xBarra = centroX - larguraBarra / 2;
+      const yBarra = centroY - 80;
+
+      ctx.strokeStyle = corAlerta;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(xBarra, yBarra, larguraBarra, alturaBarra);
+
+      // Preenchimento da barra com base no valor (-10 até 10)
+      const progresso = (estado.qteValorBarra - estado.qteMinimo) / (estado.qteMaximo - estado.qteMinimo);
+      const larguraAtual = Math.max(0, Math.min(larguraBarra, larguraBarra * progresso));
+
+      ctx.fillStyle = estado.qteValorBarra < 0 ? corAlerta : corVerde;
+      ctx.fillRect(xBarra, yBarra, larguraAtual, alturaBarra);
+
+      // Textos da barra
+      ctx.fillStyle = corLinha;
+      ctx.font = "bold 14px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("BARRA DE TENSÃO: " + estado.qteValorBarra, centroX, yBarra - 14);
+      ctx.font = "12px 'Courier New', monospace";
+      ctx.fillStyle = corAlerta;
+      ctx.fillText("(-10 = MORTE)", xBarra + 40, yBarra + alturaBarra + 18);
+      ctx.fillStyle = corVerde;
+      ctx.fillText("(+10 = REVIVER)", xBarra + larguraBarra - 50, yBarra + alturaBarra + 18);
+
+      // Desenha o alvo do QTE no centro
+      if (estado.qteAlvos.length > 0) {
+        const qte = estado.qteAlvos[0];
+        const anguloQte = ANGULO_POR_DIRECAO[qte.direcao];
+        const qteX = centroX + Math.cos(anguloQte) * 55;
+        const qteY = centroY + Math.sin(anguloQte) * 55 + 25;
+
+        ctx.fillStyle = corAlerta;
+        ctx.beginPath();
+        ctx.arc(qteX, qteY, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = corLinha;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = corLinha;
+        ctx.font = "bold 18px 'Courier New', monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        let setaTexto = "▲";
+        if (qte.direcao === "direita") setaTexto = "▶";
+        if (qte.direcao === "baixo") setaTexto = "▼";
+        if (qte.direcao === "esquerda") setaTexto = "◀";
+        ctx.fillText(setaTexto, qteX, qteY);
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // Renderização normal do jogo quando não está em QTE
     ctx.strokeStyle = corGrade;
     ctx.lineWidth = 3;
     ctx.strokeRect(centroX - 64, centroY - 64, 128, 128);
@@ -490,34 +558,7 @@
     ctx.closePath();
     ctx.fill();
 
-    // Se estiver no modo QTE, desenha o alvo que o jogador precisa acertar rapidamente
-    if (estado.modoQTE && estado.qteAlvos.length > 0) {
-      const qte = estado.qteAlvos[0];
-      const anguloQte = ANGULO_POR_DIRECAO[qte.direcao];
-      const qteX = centroX + Math.cos(anguloQte) * 85;
-      const qteY = centroY + Math.sin(anguloQte) * 85;
-
-      ctx.fillStyle = corAlerta;
-      ctx.beginPath();
-      ctx.arc(qteX, qteY, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = corLinha;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      ctx.fillStyle = corLinha;
-      ctx.font = "bold 16px 'Courier New', monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      let setaTexto = "▲";
-      if (qte.direcao === "direita") setaTexto = "▶";
-      if (qte.direcao === "baixo") setaTexto = "▼";
-      if (qte.direcao === "esquerda") setaTexto = "◀";
-      ctx.fillText(setaTexto, qteX, qteY);
-    }
-
-    // Desenha o ataque normal se não estiver no QTE
-    if (!estado.modoQTE && estado.ataqueAtivo) {
+    if (estado.ataqueAtivo) {
       const atk = estado.ataqueAtivo;
       const anguloAtk = ANGULO_POR_DIRECAO[atk.direcao];
       const posX = centroX + Math.cos(anguloAtk) * atk.distancia;
@@ -568,10 +609,10 @@
     }
 
     if (estado.rodando && !estado.pausadoNaLoja) {
-      if (estado.modoQTE && estado.qteAlvos.length > 0) {
-        estado.qteAlvos[0].tempoRestante -= deltaSegundos;
-        if (estado.qteAlvos[0].tempoRestante <= 0) {
-          // O tempo do QTE acabou e o jogador não clicou a tempo
+      if (estado.modoQTE) {
+        // No QTE, a barra decai lentamente com o tempo se o jogador demorar
+        estado.qteValorBarra -= deltaSegundos * 2.2;
+        if (estado.qteValorBarra <= estado.qteMinimo) {
           encerrarJogo(false);
         }
       } else if (estado.ataqueAtivo) {
@@ -628,7 +669,7 @@
     enviarAlturaParaPortal();
   });
 
-    desenharArena();
+  desenharArena();
   requestAnimationFrame(loopJogo);
   notificarPortal({ type: "vrgame:ready" });
   enviarAlturaParaPortal();
