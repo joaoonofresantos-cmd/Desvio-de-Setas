@@ -3,24 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Desvio</title>
+  <title>Desvio - Arcade</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="tema-escuro">
   <main class="container-principal" id="containerJogo">
-    <!-- Barra superior com status do jogador -->
+    <!-- Barra superior apenas com status e pontuação -->
     <header class="cabecalho-status">
       <div class="grupo-status">
         <span class="rotulo-status">VIDAS</span>
         <span class="valor-status" id="textoVidas">❤️❤️❤️</span>
       </div>
       <div class="grupo-status">
-        <span class="rotulo-status">ONDA</span>
+        <span class="rotulo-status">FASE</span>
         <span class="valor-status" id="textoOnda">1 / 8</span>
       </div>
       <div class="grupo-status">
-        <span class="rotulo-status">SÉRIE</span>
-        <span class="valor-status" id="textoSerie">6º Ano</span>
+        <span class="rotulo-status">NÍVEL</span>
+        <span class="valor-status" id="textoSerie">Fase 1</span>
       </div>
       <div class="grupo-status">
         <span class="rotulo-status">MOEDAS</span>
@@ -32,41 +32,38 @@
       </div>
     </header>
 
-    <!-- Painel do desafio escolar atual -->
+    <!-- Painel de Ação / Status Rápido (Sem perguntas escolares) -->
     <section class="painel-desafio" aria-live="polite">
-      <p class="subtitulo-materia" id="textoMateriaAtual">ESCOLHA UMA MATÉRIA PARA COMEÇAR</p>
-      <h1 class="pergunta-atual" id="textoPergunta">DESVIO</h1>
+      <p class="subtitulo-materia" id="textoMateriaAtual">MODO ARCADE • REFLEXO TOTAL</p>
+      <h1 class="pergunta-atual" id="textoPergunta">DEFENDA O NÚCLEO</h1>
       <p class="explicacao-rapida" id="textoFeedback">
-        Gire o escudo para bloquear apenas o ataque com a resposta certa e desvie dos errados!
+        Gire o escudo rapidamente para rebater os projéteis que chegam de todas as direções!
       </p>
     </section>
 
     <!-- Área da arena (Canvas estilo arcade minimalista) -->
     <section class="area-arena">
-      <canvas id="telaJogo" width="480" height="480" aria-label="Arena de defesa com escudo"></canvas>
+      <canvas id="telaJogo" width="480" height="480" aria-label="Arena de reflexo e defesa"></canvas>
 
-      <!-- Tela Inicial: Escolha de Matéria -->
+      <!-- Tela Inicial do Modo Arcade -->
       <div class="sobreposicao-tela" id="telaInicio">
         <h2 class="titulo-sobreposicao">DESVIO</h2>
         <p class="descricao-sobreposicao">
-          Um ataque por vez traz um número ou palavra. Coloque o <strong>escudo verde</strong> na direção do ataque que tem a <strong>resposta certa</strong>! Nos ataques errados, deixe passar sem encostar no escudo.
+          Um jogo de puro reflexo arcade. Projéteis velozes vão surgir nas quatro direções para testar sua velocidade de reação.
         </p>
         <p class="aviso-regra">
-          ⚡ Sequências perfeitas dão moedas para a loja! Cada erro acelera os próximos ataques.
+          ⚡ Sequências perfeitas dão moedas para a loja! Se as vidas acabarem, o QTE de tensão vai exigir cliques rápidos para reviver.
         </p>
-        <div class="grade-materias">
-          <button type="button" class="botao-arcade botao-materia" data-materia="Matemática">📐 Matemática</button>
-          <button type="button" class="botao-arcade botao-materia" data-materia="Ciências">🔬 Ciências</button>
-          <button type="button" class="botao-arcade botao-materia" data-materia="História">🏛️ História</button>
-          <button type="button" class="botao-arcade botao-materia" data-materia="Português">📚 Português</button>
-        </div>
+        <button type="button" class="botao-arcade botao-destaque" id="btnIniciarArcade" style="width: 100%; max-width: 280px; margin-top: 10px;">
+          INICIAR PARTIDA ▶
+        </button>
       </div>
 
-      <!-- Tela de Loja entre ondas -->
+      <!-- Tela de Loja entre fases -->
       <div class="sobreposicao-tela oculto" id="telaLoja">
         <h2 class="titulo-sobreposicao">LOJA DO INTERVALO</h2>
         <p class="descricao-sobreposicao" id="resumoOndaLoja">
-          Onda concluída! Use suas moedas antes de subir o nível escolar.
+          Fase concluída! Use suas moedas para comprar melhorias.
         </p>
         <p class="saldo-loja">Seu saldo: <strong id="moedasLoja">🪙 0</strong></p>
 
@@ -80,25 +77,25 @@
             <span class="preco-item">🪙 4</span>
           </button>
           <button type="button" class="botao-arcade item-loja" id="btnComprarEscudoLargo">
-            <span class="nome-item">🛡️ Escudo Reforçado (Próxima onda)</span>
+            <span class="nome-item">🛡️ Escudo Reforçado (Próxima fase)</span>
             <span class="preco-item">🪙 5</span>
           </button>
         </div>
 
         <button type="button" class="botao-arcade botao-destaque" id="btnProximaOnda">
-          PRÓXIMA ONDA ▶
+          PRÓXIMA FASE ▶
         </button>
       </div>
 
-      <!-- Tela de Fim de Jogo (Vitória ou Derrota) -->
+      <!-- Tela de Fim de Jogo -->
       <div class="sobreposicao-tela oculto" id="telaFim">
         <h2 class="titulo-sobreposicao" id="tituloFim">FIM DE JOGO</h2>
         <p class="descricao-sobreposicao" id="mensagemFim">
-          Você completou a jornada!
+          Sua jornada terminou!
         </p>
         <div class="estatisticas-finais">
           <p>Pontuação final: <strong id="pontosFinais">0</strong></p>
-          <p>Onda alcançada: <strong id="ondaFinal">1 / 8</strong></p>
+          <p>Fase alcançada: <strong id="ondaFinal">1 / 8</strong></p>
         </div>
         <button type="button" class="botao-arcade botao-destaque" id="btnJogarNovamente">
           JOGAR NOVAMENTE ↺
@@ -106,7 +103,7 @@
       </div>
     </section>
 
-    <!-- Controles direcionais grandes (para celular e clique) -->
+    <!-- Controles direcionais grandes (para celular e clique do mouse) -->
     <footer class="controles-direcionais" aria-label="Controles do escudo">
       <div class="linha-controle">
         <button type="button" class="botao-direcao" data-direcao="cima" aria-label="Apontar escudo para cima">▲</button>
@@ -116,7 +113,7 @@
         <button type="button" class="botao-direcao" data-direcao="baixo" aria-label="Apontar escudo para baixo">▼</button>
         <button type="button" class="botao-direcao" data-direcao="direita" aria-label="Apontar escudo para direita">▶</button>
       </div>
-      <p class="dica-teclado">No computador, use as setas do teclado ou W A S D.</p>
+      <p class="dica-teclado">Clique nos botões com o mouse ou use as setas / W A SD do teclado.</p>
     </footer>
   </main>
 
