@@ -36,8 +36,8 @@
   const pontosFinais = document.getElementById("pontosFinais");
   const ondaFinal = document.getElementById("ondaFinal");
   const btnJogarNovamente = document.getElementById("btnJogarNovamente");
+  const btnIniciarArcade = document.getElementById("btnIniciarArcade");
 
-  const botoesMateria = document.querySelectorAll(".botao-materia");
   const botoesDirecao = document.querySelectorAll(".botao-direcao");
 
   const prefereMenosAnimacao = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -244,7 +244,6 @@
     const escudoNaDirecao = estado.direcaoEscudo === ataque.direcao;
 
     if (escudoNaDirecao) {
-      // Defendeu com sucesso!
       estado.sequenciaAcertos += 1;
       const bonusSequencia = estado.sequenciaAcertos >= 3 ? 50 : 0;
       estado.pontos += 120 + bonusSequencia;
@@ -259,7 +258,6 @@
       atualizarPainelStatus();
       criarProximoAtaque();
     } else {
-      // Errou a direção e tomou dano
       estado.vidas -= 1;
       estado.sequenciaAcertos = 0;
       estado.errosAcumulados += 1;
@@ -515,7 +513,6 @@
 
     if (estado.rodando && !estado.pausadoNaLoja) {
       if (estado.modoQTE) {
-        // Quanto mais vezes morreu, mais rápido a barra desce (penalidade progressiva)
         const fatorPenalidade = 2.2 + (estado.vezesMorreu * 0.8);
         estado.qteValorBarra -= deltaSegundos * fatorPenalidade;
         if (estado.qteValorBarra <= estado.qteMinimo) {
@@ -564,11 +561,11 @@
     enviarAlturaParaPortal();
   }
 
-  botoesMateria.forEach(function (botao) {
-    botao.addEventListener("click", function () {
+  if (btnIniciarArcade) {
+    btnIniciarArcade.addEventListener("click", function () {
       iniciarNovaPartida();
     });
-  });
+  }
 
   btnJogarNovamente.addEventListener("click", function () {
     telaFim.classList.add("oculto");
