@@ -1,5 +1,5 @@
 // ============================================================================
-// JOGO: DESVIO (Modo Reflexo em Cadeia & QTE Progressivo)
+// JOGO: DESVIO (Modo Reflexo em Cadeia - Ricochete & QTE Progressivo)
 // Autor: João Onofre (9º ano B)
 // ============================================================================
 
@@ -66,13 +66,15 @@
     pontos: 0,
     sequenciaAcertos: 0,
     errosAcumulados: 0,
-    vezesMorreu: 0, // Conta quantas vezes caiu no QTE para acelerar a penalidade
+    vezesMorreu: 0,
     bonusLentidao: 0,
     escudoReforcado: false,
     direcaoEscudo: "cima",
     ataquesNaOnda: 0,
     totalAtaquesOnda: 6,
     ataqueAtivo: null,
+    projeteisRebatidos: [], // Guarda os projéteis voando de volta estilo pinball!
+    particulas: [],         // Faíscas do impacto!
     qteValorBarra: 0,
     qteMinimo: -10,
     qteMaximo: 10,
@@ -122,13 +124,29 @@
 
   function ativarEfeitoVisual(tipo) {
     estado.tipoFlash = tipo;
-    estado.tempoFlashCor = 0.45;
+    estado.tempoFlashCor = 0.4;
     containerJogo.classList.remove("estado-dano", "estado-frenetico");
     if (tipo === "dano") {
       containerJogo.classList.add("estado-dano");
-      if (!prefereMenosAnimacao) estado.tempoTremor = 0.25;
+      if (!prefereMenosAnimacao) estado.tempoTremor = 0.28;
     } else if (tipo === "frenetico") {
       containerJogo.classList.add("estado-frenetico");
+    }
+  }
+
+  function criarFaiscas(x, y, cor, quantidade) {
+    if (prefereMenosAnimacao) return;
+    for (let i = 0; i < quantidade; i++) {
+      const angulo = Math.random() * Math.PI * 2;
+      const vel = 80 + Math.random() * 180;
+      estado.particulas.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angulo) * vel,
+        vy: Math.sin(angulo) * vel,
+        vida: 0.35 + Math.random() * 0.25,
+        cor: cor
+      });
     }
   }
 
@@ -147,18 +165,19 @@
       const alvoAtual = estado.qteAlvos[0];
       if (alvoAtual.direcao === novaDirecao) {
         estado.qteAlvos.shift();
-        estado.qteValorBarra += 3;
+        estado.qteValorBarra += 3.5;
         ativarEfeitoVisual("frenetico");
+        criarFaiscas(240, 240, "#38bdf8", 12);
 
         if (estado.qteValorBarra >= estado.qteMaximo) {
           estado.modoQTE = false;
           estado.vidas = 1;
           estado.qteAlvos = [];
-          mostrarFeedback("BARRAS ESTABILIZADAS! +1 Vida recuperada!", "acerto");
+          mostrarFeedback("NÚCLEO REATIVADO! +1 Vida recuperada!", "acerto");
           atualizarPainelStatus();
           criarProximoAtaque();
         } else {
-          mostrarFeedback("ACERTOU! Barra: " + estado.qteValorBarra + " / " + estado.qteMaximo, "acerto");
+          mostrarFeedback("ACERTOU! Barra: " + Math.round(estado.qteValorBarra) + " / " + estado.qteMaximo, "acerto");
           gerarProximoAlvoQTE();
         }
       } else {
@@ -188,20 +207,20 @@
   function prepararOnda(numeroOnda) {
     estado.ondaAtual = numeroOnda;
     estado.ataquesNaOnda = 0;
-    estado.totalAtaquesOnda = Math.min(8, 4 + Math.ceil(numeroOnda / 2));
+    estado.totalAtaquesOnda = Math.min(10, 5 + Math.ceil(numeroOnda / 2));
 
-    textoMateriaAtual.textContent = "MODO ARCADE • REFLEXO TOTAL";
-    textoPergunta.textContent = "FASE " + numeroOnda + " - DEFENDA O NÚCLEO!";
-    mostrarFeedback("Rebata os projéteis rápidos na direção certa!", "");
+    textoMateriaAtual.textContent = "MODO ARCADE • RICOCHETE";
+    textoPergunta.textContent = "FASE " + numeroOnda + " - REBATA OS ATAQUES!";
+    mostrarFeedback("Branco = REBATER com escudo | Piscou Azul = DESVIAR (tirar escudo)!", "");
     atualizarPainelStatus();
     criarProximoAtaque();
   }
 
   function calcularVelocidadeAtual() {
-    const base = 140 + (estado.ondaAtual - 1) * 20;
-    const penalidadeErros = estado.errosAcumulados * 14;
-    const reducaoLoja = estado.bonusLentidao * 22;
-    return Math.max(110, base + penalidadeErros - reducaoLoja);
+    const base = 165 + (estado.ondaAtual - 1) * 24;
+    const penalidadeErros = estado.errosAcumulados * 12;
+    const reducaoLoja = estado.bonusLentidao * 24;
+    return Math.max(130, base + penalidadeErros - reducaoLoja);
   }
 
   function criarProximoAtaque() {
@@ -213,55 +232,107 @@
     estado.ataquesNaOnda += 1;
     const direcaoSorteada = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
     const velocidade = calcularVelocidadeAtual();
+    // 35% de chance de ser uma finta azul (para desviar em vez de rebater)
+    const ehFintaAzul = Math.random() < 0.35;
 
-    if (velocidade >= 190) ativarEfeitoVisual("frenetico");
+    if (velocidade >= 210) ativarEfeitoVisual("frenetico");
 
     estado.ataqueAtivo = {
       direcao: direcaoSorteada,
       distancia: 220,
       velocidade: velocidade,
-      tempoPiscarAzul: 0.5 // Pisca em azul ao nascer
+      ehFintaAzul: ehFintaAzul,
+      tempoPiscarAzul: ehFintaAzul ? 0.55 : 0 // Pisca em azul forte ao nascer se for finta!
     };
   }
 
   function dispararQTE() {
     estado.modoQTE = true;
     estado.ataqueAtivo = null;
-    estado.vezesMorreu += 1; // Aumenta a penalidade a cada morte
+    estado.vezesMorreu += 1;
     estado.qteValorBarra = 0;
     estado.qteAlvos = [];
     ativarEfeitoVisual("dano");
-    mostrarFeedback("⚡ COLAPSO DO NÚCLEO! A barra cai mais rápido!", "erro");
+    mostrarFeedback("⚡ COLAPSO! Clique nos botões azuis para salvar o núcleo!", "erro");
     gerarProximoAlvoQTE();
   }
 
   function gerarProximoAlvoQTE() {
     const dirAleatoria = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
-    estado.qteAlvos = [{ direcao: dirAleatoria, tempoRestante: 1.5 }];
+    estado.qteAlvos = [{ direcao: dirAleatoria }];
+  }
+
+  function lancarProjetilRebatido(ataque) {
+    const centroX = canvas.width / 2;
+    const centroY = canvas.height / 2;
+    const anguloBase = ANGULO_POR_DIRECAO[ataque.direcao];
+    const posX = centroX + Math.cos(anguloBase) * 46;
+    const posY = centroY + Math.sin(anguloBase) * 46;
+
+    // Ângulo de ricochete com leve desvio aleatório estilo pinball
+    const anguloRicochete = anguloBase + (Math.random() - 0.5) * 0.9;
+    const velRicochete = ataque.velocidade * 1.9;
+
+    criarFaiscas(posX, posY, "#22c55e", 14);
+    if (!prefereMenosAnimacao) estado.tempoTremor = 0.1;
+
+    estado.projeteisRebatidos.push({
+      x: posX,
+      y: posY,
+      vx: Math.cos(anguloRicochete) * velRicochete,
+      vy: Math.sin(anguloRicochete) * velRicochete,
+      rotacao: anguloBase + Math.PI,
+      velRotacao: (Math.random() > 0.5 ? 1 : -1) * 18,
+      vida: 0.65
+    });
   }
 
   function resolverColisaoAtaque(ataque) {
     const escudoNaDirecao = estado.direcaoEscudo === ataque.direcao;
 
-    if (escudoNaDirecao) {
+    // Caso 1: Ataque normal (branco) e o escudo está na frente -> RICOCHETE!
+    if (!ataque.ehFintaAzul && escudoNaDirecao) {
+      lancarProjetilRebatido(ataque);
       estado.sequenciaAcertos += 1;
       const bonusSequencia = estado.sequenciaAcertos >= 3 ? 50 : 0;
       estado.pontos += 120 + bonusSequencia;
 
       if (estado.sequenciaAcertos % 3 === 0) {
         estado.moedas += 2;
-        mostrarFeedback("REBATE PERFEITO! (+2 moedas!)", "acerto");
+        mostrarFeedback("RICOCHETE EM CADEIA! (+2 moedas!)", "acerto");
       } else {
-        mostrarFeedback("Rebatido com sucesso!", "acerto");
+        mostrarFeedback("Rebatido!", "acerto");
       }
 
       atualizarPainelStatus();
       criarProximoAtaque();
-    } else {
+    }
+    // Caso 2: Finta azul e o jogador tirou o escudo da frente -> DESVIO PERFEITO!
+    else if (ataque.ehFintaAzul && !escudoNaDirecao) {
+      estado.sequenciaAcertos += 1;
+      estado.pontos += 150;
+      if (estado.sequenciaAcertos % 3 === 0) {
+        estado.moedas += 2;
+        mostrarFeedback("DESVIO DA FINTA AZUL! (+2 moedas!)", "acerto");
+      } else {
+        mostrarFeedback("Desviou da seta azul!", "acerto");
+      }
+      atualizarPainelStatus();
+      criarProximoAtaque();
+    }
+    // Caso 3: Tomou dano (deixou passar seta normal ou tentou bloquear seta azul)
+    else {
       estado.vidas -= 1;
       estado.sequenciaAcertos = 0;
       estado.errosAcumulados += 1;
       ativarEfeitoVisual("dano");
+      criarFaiscas(canvas.width / 2, canvas.height / 2, "#ef4444", 16);
+
+      if (ataque.ehFintaAzul) {
+        mostrarFeedback("Setas que piscam AZUL atravessam o escudo! Desvie delas!", "erro");
+      } else {
+        mostrarFeedback("Impacto direto no núcleo!", "erro");
+      }
 
       atualizarPainelStatus();
 
@@ -283,7 +354,7 @@
     }
 
     estado.pausadoNaLoja = true;
-    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! Visite a loja.";
+    resumoOndaLoja.textContent = "Fase " + estado.ondaAtual + " concluída! Prepare-se para mais velocidade.";
     atualizarBotoesLoja();
     telaLoja.classList.remove("oculto");
     enviarAlturaParaPortal();
@@ -337,7 +408,7 @@
     const tempoTotalMs = Math.max(1000, Date.now() - estado.tempoInicioPartida);
 
     tituloFim.textContent = venceu ? "VITÓRIA ARCADE!" : "FIM DE JOGO";
-    mensagemFim.textContent = venceu ? "Você zerou o modo reflexo com perfeição!" : "A barra de tensão esgotou!";
+    mensagemFim.textContent = venceu ? "Você dominou o reflexo em cadeia!" : "A barra de tensão esgotou!";
     pontosFinais.textContent = String(estado.pontos);
     ondaFinal.textContent = estado.ondaAtual + " / " + estado.totalOndas;
 
@@ -347,7 +418,7 @@
     notificarPortal({
       type: "vrgame:finish",
       score: estado.pontos,
-      maxScore: 1600,
+      maxScore: 1800,
       timeMs: tempoTotalMs,
       detail: { jogo: "desvio", onda: estado.ondaAtual }
     });
@@ -367,7 +438,7 @@
 
     ctx.save();
     if (estado.tempoTremor > 0 && !prefereMenosAnimacao) {
-      ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+      ctx.translate((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
     }
 
     ctx.fillStyle = corFundo;
@@ -408,7 +479,7 @@
       ctx.fillStyle = corLinha;
       ctx.font = "bold 14px 'Courier New', monospace";
       ctx.textAlign = "center";
-      ctx.fillText("BARRA DE TENSÃO (PENALIDADE x" + estado.vezesMorreu + "): " + Math.round(estado.qteValorBarra), centroX, yBarra - 14);
+      ctx.fillText("TENSÃO (QUEDA x" + estado.vezesMorreu + "): " + Math.round(estado.qteValorBarra), centroX, yBarra - 14);
 
       if (estado.qteAlvos.length > 0) {
         const qte = estado.qteAlvos[0];
@@ -472,6 +543,33 @@
     ctx.closePath();
     ctx.fill();
 
+    // Desenha projéteis que estão ricocheteando de volta!
+    estado.projeteisRebatidos.forEach(function (reb) {
+      ctx.save();
+      ctx.translate(reb.x, reb.y);
+      ctx.rotate(reb.rotacao);
+      ctx.globalAlpha = Math.max(0, reb.vida / 0.65);
+      ctx.strokeStyle = corVerde;
+      ctx.fillStyle = corFundo;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(18, 0); ctx.lineTo(-10, -10); ctx.lineTo(-4, 0); ctx.lineTo(-10, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Desenha faíscas de impacto
+    estado.particulas.forEach(function (p) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.vida * 2);
+      ctx.fillStyle = p.cor;
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+      ctx.restore();
+    });
+
+    // Desenha o projétil vindo em direção ao centro
     if (estado.ataqueAtivo) {
       const atk = estado.ataqueAtivo;
       const anguloAtk = ANGULO_POR_DIRECAO[atk.direcao];
@@ -511,9 +609,32 @@
       if (estado.tempoFlashCor === 0) containerJogo.classList.remove("estado-dano", "estado-frenetico");
     }
 
+    // Atualiza física dos projéteis rebatidos
+    for (let i = estado.projeteisRebatidos.length - 1; i >= 0; i--) {
+      const reb = estado.projeteisRebatidos[i];
+      reb.x += reb.vx * deltaSegundos;
+      reb.y += reb.vy * deltaSegundos;
+      reb.rotacao += reb.velRotacao * deltaSegundos;
+      reb.vida -= deltaSegundos;
+      if (reb.vida <= 0) {
+        estado.projeteisRebatidos.splice(i, 1);
+      }
+    }
+
+    // Atualiza partículas de faísca
+    for (let i = estado.particulas.length - 1; i >= 0; i--) {
+      const p = estado.particulas[i];
+      p.x += p.vx * deltaSegundos;
+      p.y += p.vy * deltaSegundos;
+      p.vida -= deltaSegundos;
+      if (p.vida <= 0) {
+        estado.particulas.splice(i, 1);
+      }
+    }
+
     if (estado.rodando && !estado.pausadoNaLoja) {
       if (estado.modoQTE) {
-        const fatorPenalidade = 2.2 + (estado.vezesMorreu * 0.8);
+        const fatorPenalidade = 2.2 + (estado.vezesMorreu * 0.9);
         estado.qteValorBarra -= deltaSegundos * fatorPenalidade;
         if (estado.qteValorBarra <= estado.qteMinimo) {
           encerrarJogo(false);
@@ -549,6 +670,8 @@
     estado.vezesMorreu = 0;
     estado.bonusLentidao = 0;
     estado.escudoReforcado = false;
+    estado.projeteisRebatidos = [];
+    estado.particulas = [];
     estado.tempoInicioPartida = Date.now();
     estado.ultimoFrame = 0;
 
@@ -572,7 +695,7 @@
     telaInicio.classList.remove("oculto");
     textoMateriaAtual.textContent = "DESVIO";
     textoPergunta.textContent = "PRONTO PARA JOGAR";
-    mostrarFeedback("Clique nos botões ou use as setas para girar o escudo e rebater!", "");
+    mostrarFeedback("Branco = REBATER com escudo | Piscou Azul = DESVIAR (tirar escudo)!", "");
     enviarAlturaParaPortal();
   });
 
