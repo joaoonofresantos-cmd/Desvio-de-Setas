@@ -1,5 +1,5 @@
 // ============================================================================
-// JOGO: DESVIO (Versão Ajustada para Mais Calma e Diversão)
+// JOGO: DESVIO (Com QTE de Ritmo Estilo Arcade)
 // Autor: João Onofre (9º ano B)
 // ============================================================================
 
@@ -43,14 +43,7 @@
   const prefereMenosAnimacao = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const SERIES_POR_ONDA = [
-    "6º Ano",
-    "6º Ano",
-    "7º Ano",
-    "7º Ano",
-    "8º Ano",
-    "9º Ano",
-    "1º Médio",
-    "2º Médio"
+    "6º Ano", "6º Ano", "7º Ano", "7º Ano", "8º Ano", "9º Ano", "1º Médio", "2º Médio"
   ];
 
   const BANCO_DESAFIOS = {
@@ -107,6 +100,7 @@
   const estado = {
     rodando: false,
     pausadoNaLoja: false,
+    modoQTE: false,
     materia: "Matemática",
     ondaAtual: 1,
     totalOndas: 8,
@@ -123,6 +117,9 @@
     totalAtaquesOnda: 4,
     ataqueAtivo: null,
     desafioAtual: null,
+    qteAlvos: [],
+    qteAcertosNecessarios: 3,
+    qteAcertosAtuais: 0,
     tempoInicioPartida: 0,
     ultimoFrame: 0,
     tempoTremor: 0,
@@ -131,9 +128,7 @@
   };
 
   function notificarPortal(mensagem) {
-    try {
-      window.parent.postMessage(mensagem, "*");
-    } catch (erro) {}
+    try { window.parent.postMessage(mensagem, "*"); } catch (e) {}
   }
 
   function enviarAlturaParaPortal() {
@@ -141,11 +136,9 @@
     notificarPortal({ type: "vrgame:resize", height: altura });
   }
 
-  window.addEventListener("message", function (evento) {
-    const dados = evento.data;
-    if (!dados || typeof dados !== "object") return;
-    if (dados.type === "vrgame:theme") {
-      if (dados.theme === "light" || dados.theme === "claro") {
+  window.addEventListener("message", function (e) {
+    if (e.data && e.data.type === "vrgame:theme") {
+      if (e.data.theme === "light" || e.data.theme === "claro") {
         document.body.classList.add("tema-claro");
       } else {
         document.body.classList.remove("tema-claro");
@@ -192,6 +185,30 @@
         botao.classList.remove("ativo");
       }
     });
+
+    // Se estiver no modo QTE de ritmo, clicar na direção certa conta ponto!
+    if (estado.modoQTE && estado.qteAlvos.length > 0) {
+      const alvoAtual = estado.qteAlvos[0];
+      if (alvoAtual.direcao === novaDirecao) {
+        // Acertou o alvo de ritmo!
+        estado.qteAlvos.shift();
+        estado.qteAcertosAtuais += 1;
+        ativarEfeitoVisual("frenetico");
+
+        if (estado.qteAcertosAtuais >= estado.qteAcertosNecessarios) {
+          // Passou no QTE! Ganha 1 vida e volta pro jogo
+          estado.modoQTE = false;
+          estado.vidas = 1;
+          estado.qteAlvos = [];
+          mostrarFeedback("REANIMADO! Você ganhou +1 vida e voltou para a batalha!", "acerto");
+          atualizarPainelStatus();
+          criarProximoAtaque(true);
+        } else {
+          mostrarFeedback("QTE ACERTADO! (" + estado.qteAcertosAtuais + "/" + estado.qteAcertosNecessarios + ")", "acerto");
+          gerarProximoAlvoQTE();
+        }
+      }
+    }
   }
 
   window.addEventListener("keydown", function (evento) {
@@ -226,7 +243,6 @@
   }
 
   function calcularVelocidadeAtual() {
-    // Velocidade bem mais suave e justa para dar tempo de pensar
     const base = 70 + (estado.ondaAtual - 1) * 8;
     const penalidadeErros = estado.errosAcumulados * 6;
     const reducaoLoja = estado.bonusLentidao * 18;
@@ -251,9 +267,7 @@
     }
 
     const velocidade = calcularVelocidadeAtual();
-    if (velocidade >= 150) {
-      ativarEfeitoVisual("frenetico");
-    }
+    if (velocidade >= 150) ativarEfeitoVisual("frenetico");
 
     estado.ataqueAtivo = {
       direcao: direcaoSorteada,
@@ -263,6 +277,21 @@
       velocidade: velocidade,
       garantirCertoRestante: ehCerto ? false : garantirCertoNoFinal
     };
+  }
+
+  function dispararQTE() {
+    estado.modoQTE = true;
+    estado.ataqueAtivo = null;
+    estado.qteAcertosAtuais = 0;
+    estado.qteAlvos = [];
+    ativarEfeitoVisual("dano");
+    mostrarFeedback("⚡ SEGUNDA CHANCE! Clique rápido nas direções que aparecem para reviver!", "erro");
+    gerarProximoAlvoQTE();
+  }
+
+  function gerarProximoAlvoQTE() {
+    const dirAleatoria = DIRECOES[Math.floor(Math.random() * DIRECOES.length)];
+    estado.qteAlvos = [{ direcao: dirAleatoria, tempoRestante: 2.2 }];
   }
 
   function resolverColisaoAtaque(ataque) {
@@ -276,7 +305,7 @@
       let textoMoeda = "";
       if (estado.sequenciaAcertos % 3 === 0) {
         estado.moedas += 2;
-        textoMoeda = " (+2 moedas de sequência!)";
+        textoMoeda = " (+2 moedas!)";
       } else {
         estado.moedas += 1;
         textoMoeda = " (+1 moeda)";
@@ -290,7 +319,7 @@
       estado.pontos += 60;
       if (estado.sequenciaAcertos % 3 === 0) {
         estado.moedas += 2;
-        mostrarFeedback("Desvio perfeito! '" + ataque.texto + "' era falso. (+2 moedas!)", "acerto");
+        mostrarFeedback("Desvio perfeito! (+2 moedas!)", "acerto");
       } else {
         mostrarFeedback("Desviou bem de '" + ataque.texto + "'!", "acerto");
       }
@@ -302,16 +331,11 @@
       estado.errosAcumulados += 1;
       ativarEfeitoVisual("dano");
 
-      if (ataque.ehCerto) {
-        mostrarFeedback("Ops! Deixou passar '" + ataque.texto + "' que era a certa.", "erro");
-      } else {
-        mostrarFeedback("Você bloqueou '" + ataque.texto + "' (errada)! A certa era '" + estado.desafioAtual.correta + "'.", "erro");
-      }
-
       atualizarPainelStatus();
 
       if (estado.vidas <= 0) {
-        encerrarJogo(false);
+        // Dispara o QTE de ritmo em vez de morrer direto!
+        dispararQTE();
       } else {
         criarProximoAtaque(ataque.garantirCertoRestante);
       }
@@ -379,10 +403,11 @@
   function encerrarJogo(venceu) {
     estado.rodando = false;
     estado.ataqueAtivo = null;
+    estado.modoQTE = false;
     const tempoTotalMs = Math.max(1000, Date.now() - estado.tempoInicioPartida);
 
     tituloFim.textContent = venceu ? "VITÓRIA TOTAL!" : "FIM DE JOGO";
-    mensagemFim.textContent = venceu ? "Você completou todas as ondas!" : "Suas vidas acabaram, mas você foi muito bem!";
+    mensagemFim.textContent = venceu ? "Você completou todas as ondas!" : "As vidas acabaram e o QTE falhou!";
     pontosFinais.textContent = String(estado.pontos);
     ondaFinal.textContent = estado.ondaAtual + " / " + estado.totalOndas;
 
@@ -465,7 +490,34 @@
     ctx.closePath();
     ctx.fill();
 
-    if (estado.ataqueAtivo) {
+    // Se estiver no modo QTE, desenha o alvo que o jogador precisa acertar rapidamente
+    if (estado.modoQTE && estado.qteAlvos.length > 0) {
+      const qte = estado.qteAlvos[0];
+      const anguloQte = ANGULO_POR_DIRECAO[qte.direcao];
+      const qteX = centroX + Math.cos(anguloQte) * 85;
+      const qteY = centroY + Math.sin(anguloQte) * 85;
+
+      ctx.fillStyle = corAlerta;
+      ctx.beginPath();
+      ctx.arc(qteX, qteY, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = corLinha;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = corLinha;
+      ctx.font = "bold 16px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      let setaTexto = "▲";
+      if (qte.direcao === "direita") setaTexto = "▶";
+      if (qte.direcao === "baixo") setaTexto = "▼";
+      if (qte.direcao === "esquerda") setaTexto = "◀";
+      ctx.fillText(setaTexto, qteX, qteY);
+    }
+
+    // Desenha o ataque normal se não estiver no QTE
+    if (!estado.modoQTE && estado.ataqueAtivo) {
       const atk = estado.ataqueAtivo;
       const anguloAtk = ANGULO_POR_DIRECAO[atk.direcao];
       const posX = centroX + Math.cos(anguloAtk) * atk.distancia;
@@ -515,12 +567,20 @@
       if (estado.tempoFlashCor === 0) containerJogo.classList.remove("estado-dano", "estado-frenetico");
     }
 
-    if (estado.rodando && !estado.pausadoNaLoja && estado.ataqueAtivo) {
-      estado.ataqueAtivo.distancia -= estado.ataqueAtivo.velocidade * deltaSegundos;
-      if (estado.ataqueAtivo.distancia <= 46) {
-        const ataqueColidido = estado.ataqueAtivo;
-        estado.ataqueAtivo = null;
-        resolverColisaoAtaque(ataqueColidido);
+    if (estado.rodando && !estado.pausadoNaLoja) {
+      if (estado.modoQTE && estado.qteAlvos.length > 0) {
+        estado.qteAlvos[0].tempoRestante -= deltaSegundos;
+        if (estado.qteAlvos[0].tempoRestante <= 0) {
+          // O tempo do QTE acabou e o jogador não clicou a tempo
+          encerrarJogo(false);
+        }
+      } else if (estado.ataqueAtivo) {
+        estado.ataqueAtivo.distancia -= estado.ataqueAtivo.velocidade * deltaSegundos;
+        if (estado.ataqueAtivo.distancia <= 46) {
+          const ataqueColidido = estado.ataqueAtivo;
+          estado.ataqueAtivo = null;
+          resolverColisaoAtaque(ataqueColidido);
+        }
       }
     }
 
@@ -532,6 +592,7 @@
     estado.materia = materiaEscolhida;
     estado.rodando = true;
     estado.pausadoNaLoja = false;
+    estado.modoQTE = false;
     estado.ondaAtual = 1;
     estado.vidas = 3;
     estado.moedas = 0;
@@ -567,7 +628,7 @@
     enviarAlturaParaPortal();
   });
 
-  desenharArena();
+    desenharArena();
   requestAnimationFrame(loopJogo);
   notificarPortal({ type: "vrgame:ready" });
   enviarAlturaParaPortal();
