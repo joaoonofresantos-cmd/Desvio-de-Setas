@@ -1,48 +1,125 @@
-<!doctype html>
-<html lang="pt-BR" data-theme="light">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>Modelo de Jogo — Jogos VR</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <div class="app">
-      <header class="top">
-        <div>
-          <span class="kicker">Modelo</span>
-          <h1 id="title">Clique no Alvo</h1>
-          <p class="subtitle">Troque este jogo pelo seu. O contrato já está pronto.</p>
-        </div>
-        <button id="restart" class="btn" type="button">Reiniciar</button>
-      </header>
-
-      <main>
-        <div class="hud">
-          <span class="pill">Alvos: <strong id="score">0</strong>/<span id="total">10</span></span>
-          <span class="pill">Tempo: <strong id="timer">0,0s</strong></span>
-        </div>
-
-        <div id="board" class="board" aria-label="Área do jogo">
-          <p id="start-hint" class="start-hint">Clique no alvo para começar</p>
-        </div>
-      </main>
-
-      <footer class="bottom">
-        <p>Este é o arquivo <code>game.js</code>. Leia os comentários e adapte.</p>
-      </footer>
-    </div>
-
-    <div id="result" class="overlay" hidden>
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="result-title">
-        <div class="modal-icon" aria-hidden="true">🎯</div>
-        <h2 id="result-title">Muito bem!</h2>
-        <p id="result-text">Você concluiu o jogo.</p>
-        <button id="play-again" class="btn btn-primary full" type="button">Jogar de novo</button>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Desvio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="tema-escuro">
+  <main class="container-principal" id="containerJogo">
+    <!-- Barra superior com status do jogador -->
+    <header class="cabecalho-status">
+      <div class="grupo-status">
+        <span class="rotulo-status">VIDAS</span>
+        <span class="valor-status" id="textoVidas">❤️❤️❤️</span>
       </div>
-    </div>
+      <div class="grupo-status">
+        <span class="rotulo-status">ONDA</span>
+        <span class="valor-status" id="textoOnda">1 / 8</span>
+      </div>
+      <div class="grupo-status">
+        <span class="rotulo-status">SÉRIE</span>
+        <span class="valor-status" id="textoSerie">6º Ano</span>
+      </div>
+      <div class="grupo-status">
+        <span class="rotulo-status">MOEDAS</span>
+        <span class="valor-status" id="textoMoedas">🪙 0</span>
+      </div>
+      <div class="grupo-status">
+        <span class="rotulo-status">PONTOS</span>
+        <span class="valor-status" id="textoPontos">0</span>
+      </div>
+    </header>
 
-    <script src="game.js"></script>
-  </body>
+    <!-- Painel do desafio escolar atual -->
+    <section class="painel-desafio" aria-live="polite">
+      <p class="subtitulo-materia" id="textoMateriaAtual">ESCOLHA UMA MATÉRIA PARA COMEÇAR</p>
+      <h1 class="pergunta-atual" id="textoPergunta">DESVIO</h1>
+      <p class="explicacao-rapida" id="textoFeedback">
+        Gire o escudo para bloquear apenas o ataque com a resposta certa e desvie dos errados!
+      </p>
+    </section>
+
+    <!-- Área da arena (Canvas estilo arcade minimalista) -->
+    <section class="area-arena">
+      <canvas id="telaJogo" width="480" height="480" aria-label="Arena de defesa com escudo"></canvas>
+
+      <!-- Tela Inicial: Escolha de Matéria -->
+      <div class="sobreposicao-tela" id="telaInicio">
+        <h2 class="titulo-sobreposicao">DESVIO</h2>
+        <p class="descricao-sobreposicao">
+          Um ataque por vez traz um número ou palavra. Coloque o <strong>escudo verde</strong> na direção do ataque que tem a <strong>resposta certa</strong>! Nos ataques errados, deixe passar sem encostar no escudo.
+        </p>
+        <p class="aviso-regra">
+          ⚡ Sequências perfeitas dão moedas para a loja! Cada erro acelera os próximos ataques.
+        </p>
+        <div class="grade-materias">
+          <button type="button" class="botao-arcade botao-materia" data-materia="Matemática">📐 Matemática</button>
+          <button type="button" class="botao-arcade botao-materia" data-materia="Ciências">🔬 Ciências</button>
+          <button type="button" class="botao-arcade botao-materia" data-materia="História">🏛️ História</button>
+          <button type="button" class="botao-arcade botao-materia" data-materia="Português">📚 Português</button>
+        </div>
+      </div>
+
+      <!-- Tela de Loja entre ondas -->
+      <div class="sobreposicao-tela oculto" id="telaLoja">
+        <h2 class="titulo-sobreposicao">LOJA DO INTERVALO</h2>
+        <p class="descricao-sobreposicao" id="resumoOndaLoja">
+          Onda concluída! Use suas moedas antes de subir o nível escolar.
+        </p>
+        <p class="saldo-loja">Seu saldo: <strong id="moedasLoja">🪙 0</strong></p>
+
+        <div class="lista-itens-loja">
+          <button type="button" class="botao-arcade item-loja" id="btnComprarVida">
+            <span class="nome-item">❤️ Reparar Núcleo (+1 Vida)</span>
+            <span class="preco-item">🪙 3</span>
+          </button>
+          <button type="button" class="botao-arcade item-loja" id="btnComprarLentidao">
+            <span class="nome-item">❄️ Estabilizador (Reduz velocidade)</span>
+            <span class="preco-item">🪙 4</span>
+          </button>
+          <button type="button" class="botao-arcade item-loja" id="btnComprarEscudoLargo">
+            <span class="nome-item">🛡️ Escudo Reforçado (Próxima onda)</span>
+            <span class="preco-item">🪙 5</span>
+          </button>
+        </div>
+
+        <button type="button" class="botao-arcade botao-destaque" id="btnProximaOnda">
+          PRÓXIMA ONDA ▶
+        </button>
+      </div>
+
+      <!-- Tela de Fim de Jogo (Vitória ou Derrota) -->
+      <div class="sobreposicao-tela oculto" id="telaFim">
+        <h2 class="titulo-sobreposicao" id="tituloFim">FIM DE JOGO</h2>
+        <p class="descricao-sobreposicao" id="mensagemFim">
+          Você completou a jornada!
+        </p>
+        <div class="estatisticas-finais">
+          <p>Pontuação final: <strong id="pontosFinais">0</strong></p>
+          <p>Onda alcançada: <strong id="ondaFinal">1 / 8</strong></p>
+        </div>
+        <button type="button" class="botao-arcade botao-destaque" id="btnJogarNovamente">
+          JOGAR NOVAMENTE ↺
+        </button>
+      </div>
+    </section>
+
+    <!-- Controles direcionais grandes (para celular e clique) -->
+    <footer class="controles-direcionais" aria-label="Controles do escudo">
+      <div class="linha-controle">
+        <button type="button" class="botao-direcao" data-direcao="cima" aria-label="Apontar escudo para cima">▲</button>
+      </div>
+      <div class="linha-controle">
+        <button type="button" class="botao-direcao" data-direcao="esquerda" aria-label="Apontar escudo para esquerda">◀</button>
+        <button type="button" class="botao-direcao" data-direcao="baixo" aria-label="Apontar escudo para baixo">▼</button>
+        <button type="button" class="botao-direcao" data-direcao="direita" aria-label="Apontar escudo para direita">▶</button>
+      </div>
+      <p class="dica-teclado">No computador, use as setas do teclado ou W A S D.</p>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
 </html>

@@ -1,16 +1,28 @@
 {
-  "slug": "meu-jogo",
-  "title": "Nome do meu jogo",
-  "author": "Seu nome",
-  "authorClass": "Sua turma",
-  "discipline": "Matemática",
-  "grades": ["6º", "7º"],
-  "tags": ["palavra-chave", "outra-palavra"],
-  "description": "Uma frase curta que explica o que o jogo ensina.",
-  "instructions": "Como jogar, em uma ou duas frases.",
-  "duration": 5,
+  "slug": "desvio",
+  "title": "Desvio",
+  "author": "João Onofre",
+  "authorClass": "9º ano B",
+  "discipline": "Multidisciplinar",
+  "grades": [
+    "6º ano",
+    "7º ano",
+    "8º ano",
+    "9º ano",
+    "Ensino Médio"
+  ],
+  "tags": [
+    "lógica",
+    "raciocínio rápido",
+    "escudo",
+    "arcade",
+    "loja"
+  ],
+  "description": "Gire o escudo verde nas quatro direções para bloquear ataques com as respostas certas, desviar dos errados e evoluir do 6º ano até o Ensino Médio.",
+  "instructions": "Escolha uma matéria. Use as setas, W A S D ou os botões na tela para girar o escudo. Bloqueie o ataque que traz a resposta certa e deixe os errados passarem. Use suas moedas na loja entre as ondas.",
+  "duration": "3 min",
   "version": "1.0.0",
   "entry": "index.html",
   "cover": "cover.svg",
-  "createdAt": "2026-11-02"
+  "createdAt": "2026-12-04"
 }
